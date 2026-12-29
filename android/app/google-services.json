@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "598508120362",
+    "project_id": "status-message-app-3365c",
+    "storage_bucket": "status-message-app-3365c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:598508120362:android:883a4c9c54c7bbe9691653",
+        "android_client_info": {
+          "package_name": "com.example.status_message_application"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCf4o7RhYTmT9uJ02Rcix6aMboiBX0-oJM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
