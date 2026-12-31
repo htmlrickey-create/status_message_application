@@ -17,10 +17,10 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-
 
   // デバッグ中はFirebase Emulatorに接続
   if (kDebugMode) {
@@ -65,7 +65,10 @@ class StatusApp extends StatelessWidget {
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
-          debugPrint('認証状態: ${snapshot.data?.uid}');
+          debugPrint('認証状態: ${snapshot.data?.uid}'
+          'UID: ${snapshot.data?.uid}, '
+              'エラー: ${snapshot.error}',
+          );
 
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(

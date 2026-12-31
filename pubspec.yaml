@@ -41,6 +41,7 @@ dependencies:
   cloud_functions: ^7.2.0
   firebase_storage: 14.2.0
   image_picker: ^1.2.4
+  table_calendar: ^3.3.0
 
 dev_dependencies:
   flutter_test:

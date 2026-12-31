@@ -8,12 +8,13 @@ import 'package:status_message_application/Pages/MyPage.dart';
 import 'package:status_message_application/Pages/shiftPage.dart';
 
 Future<void> logOut(BuildContext context) async {
-  await FirebaseAuth.instance.signOut();
-  if (!context.mounted) return;
-  Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(builder: (_) => const LoginPage()),
-    (route) => false,
-  );
+  try {
+    await FirebaseAuth.instance.signOut();
+
+    debugPrint('ログアウト成功');
+  } catch (e) {
+    debugPrint('ログアウトエラー: $e');
+  }
 }
 
 

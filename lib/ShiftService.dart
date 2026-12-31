@@ -71,35 +71,136 @@ class Shiftservice {
       isLessThan: Timestamp.fromDate(endDate),
     )
         .get();
-    
-    return snapshot.docs.map((map){
-      return Shift(uid:  map.data()['uid'] as String, username: map.data()['username'] as String,
-          date: (map.data()['date'] as Timestamp).toDate(),
-          startTime: map.data()['startTime'] as String, endTime: map.data()['endTime'] as String,
-          breakTime: map.data()['breakTime'] as int,
+
+    return snapshot.docs
+        .where((doc) {
+      return doc.data()['status'] != 'DRAFT';
+    })
+        .map((map) {
+      return Shift(
+        uid: map.data()['uid'] as String,
+        username: map.data()['username'] as String,
+        date: (map.data()['date'] as Timestamp).toDate(),
+        startTime: map.data()['startTime'] as String,
+        endTime: map.data()['endTime'] as String,
+        breakTime: map.data()['breakTime'] as int,
+        profileImageUrl:
+        map.data()['profileImageUrl'] as String?,
       );
-      }).toList();
+    }).toList();
         
 
   }
 
-  Future<List<ShiftMembers>> getCompanyMembers()async{
+  Future<List<ShiftMembers>> getCompanyMembers() async {
     final companyId = await _getCompanyId();
+
+    debugPrint('===== メンバー取得開始 =====');
 
     final snapshot = await _firestore
         .collection('companies')
         .doc(companyId)
         .collection('members')
+        .where('role', isEqualTo: 'MEMBER')
         .get();
 
+    final members = await Future.wait(
+      snapshot.docs.map((doc) async {
+        // 会社のメンバー情報
+        final memberData = doc.data();
 
+        // ユーザー情報を取得
+        final userDoc = await _firestore
+            .collection('users')
+            .doc(doc.id)
+            .get();
 
-    return snapshot.docs.map((doc){
-      return ShiftMembers.fromMap(doc.id, doc.data(),
+        final userData = userDoc.data();
+
+        return ShiftMembers.fromMap(
+          doc.id,
+          {
+            ...memberData,
+            'username': userData?['username'] ?? '名前未設定',
+            'profileImageUrl': userData?['profileImageUrl'],
+          },
+        );
+      }),
+    );
+
+    debugPrint('取得メンバー数: ${members.length}');
+
+    for (final member in members) {
+      debugPrint(
+        'メンバー: ${member.username}, UID: ${member.uid}',
       );
-      }).toList();
+    }
+
+    return members;
   }
 
+  Future<void> saveDraftShifts({
+    required DateTime date,
+    required List<Map<String, dynamic>> members,
+  }) async {
+    final collection = await _getShiftCollection();
+    final batch = _firestore.batch();
+
+    final dateKey =
+        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+    for (final member in members) {
+      final uid = member['uid'] as String;
+
+      final docRef = collection.doc('${dateKey}_$uid');
+
+      batch.set(docRef, {
+        'uid': uid,
+        'username': member['username'],
+        'profileImageUrl': member['profileImageUrl'],
+        'date': Timestamp.fromDate(
+          DateTime(date.year, date.month, date.day),
+        ),
+        'dateKey': dateKey,
+        'startTime': member['startTime'],
+        'endTime': member['endTime'],
+        'breakTime': member['breakTime'],
+        'status': 'DRAFT',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  }
+
+  Future<void> publishShifts({
+    required DateTime date,
+  }) async {
+    final collection = await _getShiftCollection();
+
+    final dateKey =
+        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+    final snapshot = await collection
+        .where('dateKey', isEqualTo: dateKey)
+        .where('status', isEqualTo: 'DRAFT')
+        .get();
+
+    if (snapshot.docs.isEmpty) {
+      throw Exception('仮登録されたシフトがありません');
+    }
+
+    final batch = _firestore.batch();
+
+    for (final doc in snapshot.docs) {
+      batch.update(doc.reference, {
+        'status': 'CONFIRMED',
+        'confirmedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  }
   Future<String> getMyRole()async{
     final companyId = await _getCompanyId();
     final userUid = await _firebaseAuth.currentUser?.uid;
@@ -131,16 +232,26 @@ class Shiftservice {
 
   }
 
+
   Future<void> saveShiftRequests({
     required List<DateTime> dates,
-    required String startTime,
-    required String endTime,
+    required String type,
+    String? startTime,
+    String? endTime,
 }) async{
     final user = _firebaseAuth.currentUser;
     final companyId = await _getCompanyId();
 
     if(user == null){
       throw Exception('アカウントが見つかりません');
+    }
+
+    if (type != 'OFF' && type != 'WORK') {
+      throw Exception('希望の種類が正しくありません');
+    }
+
+    if (type == 'WORK' && (startTime == null || endTime == null)) {
+      throw Exception('希望出勤の場合は勤務時間が必要です');
     }
     final uid =user.uid;
 
@@ -152,6 +263,9 @@ class Shiftservice {
     final userSnapshot = await _userchenge.getUserinfo();
     final name = userSnapshot.data()?['username'] ?? '未設定';
 
+    final oldRequests = await collection
+        .where('uid', isEqualTo: uid)
+        .get();
     final batch = _firestore.batch();
     for(final date in dates) {
       final dateKey =
@@ -164,6 +278,7 @@ class Shiftservice {
         'username': name,
         'date': Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
         'dateKey': dateKey,
+        'type': type,
         'startTime': startTime,
         'endTime': endTime,
         'submittedAt': FieldValue.serverTimestamp(),
@@ -172,7 +287,7 @@ class Shiftservice {
     await batch.commit();
   }
 
-  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> getMyShiftRequests()async{
+  Future<List<ShiftRequest>> getMyShiftRequest()async{
     final user = _firebaseAuth.currentUser;
 
     if(user == null){
@@ -188,11 +303,61 @@ class Shiftservice {
         .where('uid', isEqualTo: user.uid)
         .get();
 
-    return snapshot.docs;
+    return snapshot.docs.map((doc){
+      return ShiftRequest.fromMap(doc.data());
+    }).toList();
 
   }
 
+  Future<List<ShiftRequest>> getAllShiftRequests()async{
+
+
+    final companyId = await _getCompanyId();
+
+    final snapshot = await _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('shift_requests')
+        .get();
+
+    return snapshot.docs.map((doc){
+      return ShiftRequest.fromMap(doc.data());
+    }).toList();
+
+  }
+
+
   String? get currentUid => _firebaseAuth.currentUser?.uid;
+}
+
+class ShiftRequest {
+  final String uid;
+  final String username;
+  final DateTime date;
+  final String type;
+  final String? startTime;
+  final String? endTime;
+
+  const ShiftRequest({
+    required this.uid,
+    required this.username,
+    required this.date,
+    required this.type,
+    this.startTime,
+    this.endTime,
+  });
+  factory ShiftRequest.fromMap(
+      Map<String, dynamic> data,
+      ) {
+    return ShiftRequest(
+      uid: data['uid'] as String,
+      username: data['username'] as String,
+      date: (data['date'] as Timestamp).toDate(),
+      type: data['type'] as String,
+      startTime: data['startTime'] as String?,
+      endTime: data['endTime'] as String?,
+    );
+  }
 }
 
 class ShiftMembers {
@@ -200,17 +365,23 @@ class ShiftMembers {
     required this.uid,
     required this.username,
     required this.role,
-});
+    this.profileImageUrl,
+  });
+
   final String uid;
   final String username;
   final String role;
+  final String? profileImageUrl;
 
   factory ShiftMembers.fromMap(
       String uid,
       Map<String, dynamic> data,
-      ){
-    return ShiftMembers(uid: uid, username: data['username'] as String? ?? ''
-        , role: data['role'] as String? ?? 'Member',
+      ) {
+    return ShiftMembers(
+      uid: uid,
+      username: data['username'] as String? ?? '名前未設定',
+      role: data['role'] as String? ?? 'Member',
+      profileImageUrl: data['profileImageUrl'] as String?,
     );
   }
 }
@@ -223,6 +394,7 @@ class Shift {
     required this.startTime,
     required this.endTime,
     required this.breakTime,
+    this.profileImageUrl,
   });
 
   final String uid;
@@ -231,4 +403,5 @@ class Shift {
   final String startTime;
   final String endTime;
   final int breakTime;
+  final String? profileImageUrl;
 }
