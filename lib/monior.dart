@@ -10,6 +10,7 @@ import 'package:status_message_application/Home.dart';
 import 'package:status_message_application/CompanyCode.dart';
 import 'package:status_message_application/Login.dart';
 import 'package:status_message_application/Register.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 
 import 'firebase_options.dart';
 
@@ -19,6 +20,7 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
 
   // デバッグ中はFirebase Emulatorに接続
   if (kDebugMode) {
@@ -40,6 +42,11 @@ Future<void> main() async {
       host,
       5001,
     );
+    // Storage Emulator
+    FirebaseStorage.instance.useStorageEmulator(
+      host,
+      9199,
+    );
   }
 
   runApp(const StatusApp());
@@ -51,6 +58,9 @@ class StatusApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      theme: ThemeData(
+        fontFamily: 'NotoSansJP',
+      ),
       debugShowCheckedModeBanner: false,
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
@@ -116,7 +126,8 @@ class StatusApp extends StatelessWidget {
 
               if (!userSnapshot.hasData ||
                   !userSnapshot.data!.exists) {
-                return const CompanyCodePage();
+                debugPrint('ユーザー情報なし：ログイン画面へ');
+                return const LoginPage();
               }
 
               final userData = userSnapshot.data!.data()!;

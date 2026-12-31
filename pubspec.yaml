@@ -39,6 +39,8 @@ dependencies:
   firebase_auth: ^7.2.0
   cloud_firestore: ^7.3.0
   cloud_functions: ^7.2.0
+  firebase_storage: 14.2.0
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +63,12 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  fonts:
+    - family: NotoSansJP
+      fonts:
+        - asset: lib/assets/fonts/NotoSansJP-Regular.ttf
+        - asset: lib/assets/fonts/NotoSansJP-Bold.ttf
+          weight: 700
 
   assets:
     - lib/assets/images/

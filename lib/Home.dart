@@ -1,8 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:status_message_application/CompanyService.dart';
 import 'package:status_message_application/Login.dart';
+import 'package:status_message_application/Pages/MyPage.dart';
+import 'package:status_message_application/Pages/shiftPage.dart';
 
 Future<void> logOut(BuildContext context) async {
   await FirebaseAuth.instance.signOut();
@@ -12,6 +15,7 @@ Future<void> logOut(BuildContext context) async {
     (route) => false,
   );
 }
+
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -23,6 +27,97 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final CompanyService _companyService = CompanyService();
   late Future<CompanyInfo> _companyInfo;
+
+  int _selectedIndex = 0;
+
+  final List<Widget> _pages = [
+    const Center(child: Text('ホーム')),
+    const Shiftpage(),
+    const Center(child: Text('トーク')),
+    const Center(child: Text('仕事'),),
+    const  MyPage(),
+  ];
+
+  Widget _buildBottomNavigationBar() {
+
+    const icons = [
+      Icons.home_outlined,
+      Icons.calendar_month_outlined,
+      Icons.chat_bubble_outline,
+      Icons.badge_outlined,
+      Icons.person_outline,
+    ];
+
+    return Container(
+      height: 75,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 40),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(30),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.white.withOpacity(0.08),
+            blurRadius: 15,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final itemWidth = constraints.maxWidth / 5;
+
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+                left: itemWidth * _selectedIndex,
+                top: 0,
+                bottom: 0,
+                width: itemWidth,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                ),
+              ),
+
+              Row(
+                children: List.generate(5, (index) {
+                  final selected = _selectedIndex == index;
+
+                  return Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(85),
+                      onTap: () {
+                        setState(() {
+                          _selectedIndex = index;
+                        });
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            icons[index],
+                            size: 30,
+                            color: selected
+                                ? Colors.black
+                                : Colors.white,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -47,16 +142,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('ホーム'),
-        actions: [
-          IconButton(
-            onPressed: () => logOut(context),
-            tooltip: 'ログアウト',
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
+      extendBody: true,
       body: FutureBuilder<CompanyInfo>(
         future: _companyInfo,
         builder: (context, snapshot) {
@@ -84,60 +170,10 @@ class _HomePageState extends State<HomePage> {
               ),
             );
           }
-
-          final info = snapshot.data!;
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.groups, size: 64),
-                  const SizedBox(height: 16),
-                  Text(
-                    info.companyName,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text('グループトーク'),
-                  if (info.joinCode != null && info.joinCode!.isNotEmpty) ...[
-                    const SizedBox(height: 32),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          children: [
-                            const Text('あなたが作成したグループの参加コード'),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SelectableText(
-                                  info.joinCode!,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                IconButton(
-                                  onPressed: () => _copyCode(info.joinCode!),
-                                  tooltip: '参加コードをコピー',
-                                  icon: const Icon(Icons.copy),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
+          return _pages[_selectedIndex];
         },
       ),
+      bottomNavigationBar: _buildBottomNavigationBar(),
     );
   }
 }
