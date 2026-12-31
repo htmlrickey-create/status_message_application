@@ -96,6 +96,47 @@ class _ShiftPageState extends State<Shiftpage> {
     }
   }
 
+  // 指定した日の仮登録を画面に復元
+  Future<void> loadDraftForSelectedDate(DateTime date) async {
+    try {
+      final drafts = await _shiftservice.getDraftShifts(
+        date: date,
+      );
+
+      if (!mounted || !isSameDay(selectedDay, date)) return;
+
+      setState(() {
+        selectedMemberUids.clear();
+        startTimes.clear();
+        endTimes.clear();
+        breakTimes.clear();
+
+        for (final shift in drafts) {
+          selectedMemberUids.add(shift.uid);
+
+          final startParts = shift.startTime.split(':');
+          final endParts = shift.endTime.split(':');
+
+          startTimes[shift.uid] = TimeOfDay(
+            hour: int.parse(startParts[0]),
+            minute: int.parse(startParts[1]),
+          );
+
+          endTimes[shift.uid] = TimeOfDay(
+            hour: int.parse(endParts[0]),
+            minute: int.parse(endParts[1]),
+          );
+
+          breakTimes[shift.uid] = shift.breakTime;
+        }
+
+        draftSaved = drafts.isNotEmpty;
+      });
+    } catch (e) {
+      debugPrint('仮登録読み込みエラー: $e');
+    }
+  }
+
   Future<void> loadCompanyMembers() async {
     setState(() {
       isMemberLoading = true;
@@ -180,7 +221,7 @@ class _ShiftPageState extends State<Shiftpage> {
     });
   }
 
-  Widget buildShiftCalendar() {
+  Widget buildShiftCalendar(){
     return TableCalendar(
       firstDay: DateTime.utc(2020, 1, 1),
       lastDay: DateTime.utc(2035, 12, 31),
@@ -190,16 +231,21 @@ class _ShiftPageState extends State<Shiftpage> {
         return isSameDay(selectedDay, day);
       },
 
-      onDaySelected: (selected, focused) {
+      onDaySelected: (selected, focused) async {
         setState(() {
           selectedDay = selected;
           focusedDay = focused;
-
-          if (role == 'ADMIN') {
-            selectedMemberUids.clear();
-            draftSaved = false;
-          }
+          selectedMemberUids.clear();
+          startTimes.clear();
+          endTimes.clear();
+          breakTimes.clear();
+          draftSaved = false;
         });
+
+        // 選択した日付の仮登録を読み込む
+        if (role == 'ADMIN') {
+          await loadDraftForSelectedDate(selected);
+        }
       },
 
       onPageChanged: (focused) {
@@ -560,26 +606,75 @@ class _ShiftPageState extends State<Shiftpage> {
     );
   }
 
+  // シフト削除確認
+  Future<void> confirmDeleteShift(Shift shift) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('シフト削除'),
+          content: Text(
+            '${shift.username}さんのシフトを削除しますか？',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context, false);
+              },
+              child: const Text('キャンセル'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context, true);
+              },
+              child: const Text(
+                '削除する',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (result != true) return;
+
+    try {
+      await _shiftservice.deleteMemberShift(
+        date: shift.date,
+        uid: shift.uid,
+      );
+
+      await loadShifts(focusedDay);
+
+      if (!mounted) return;
+
+      showMessage('シフトを削除しました');
+    } catch (e) {
+      debugPrint('シフト削除エラー: $e');
+
+      if (!mounted) return;
+
+      showMessage('シフトの削除に失敗しました');
+    }
+  }
+
   // 管理者用画面
   Widget buildAdminShiftPage() {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('シフト作成'),
-        centerTitle: true,
-      ),
-
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(10),
 
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SizedBox(height: 14),
               const Text(
-                'シフトを作成する日付',
+                'シフト&シフト作成',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: 30,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -587,6 +682,8 @@ class _ShiftPageState extends State<Shiftpage> {
               const SizedBox(height: 15),
 
               buildShiftCalendar(),
+
+              buildSelectedDate(),
 
               const SizedBox(height: 25),
 
@@ -651,7 +748,7 @@ class _ShiftPageState extends State<Shiftpage> {
       return const Padding(
         padding: EdgeInsets.only(top: 25),
         child: Text('日付を選択してください'),
-      );
+        );
     }
 
     final dayShifts = getSelectedDayShifts();
@@ -671,6 +768,14 @@ class _ShiftPageState extends State<Shiftpage> {
           ),
         ),
 
+        const Text(
+          '出勤者',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+
         const SizedBox(height: 20),
 
         if (isShiftLoading)
@@ -682,7 +787,7 @@ class _ShiftPageState extends State<Shiftpage> {
         else
           ...dayShifts.map((shift) {
             return Card(
-              color:  Colors.black,
+              color: Colors.black,
               margin: const EdgeInsets.only(bottom: 12),
               child: Padding(
                 padding: const EdgeInsets.all(15),
@@ -694,12 +799,9 @@ class _ShiftPageState extends State<Shiftpage> {
                       backgroundImage:
                       shift.profileImageUrl != null &&
                           shift.profileImageUrl!.isNotEmpty
-                          ? NetworkImage(
-                        shift.profileImageUrl!,
-                      )
+                          ? NetworkImage(shift.profileImageUrl!)
                           : null,
-                      child:
-                      shift.profileImageUrl == null ||
+                      child: shift.profileImageUrl == null ||
                           shift.profileImageUrl!.isEmpty
                           ? const Icon(Icons.person)
                           : null,
@@ -709,15 +811,14 @@ class _ShiftPageState extends State<Shiftpage> {
 
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             '${shift.username}さん',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white
+                              color: Colors.white,
                             ),
                           ),
 
@@ -726,8 +827,8 @@ class _ShiftPageState extends State<Shiftpage> {
                           Text(
                             '出勤 ${shift.startTime} ～ '
                                 '退勤 ${shift.endTime}',
-                            style: TextStyle(
-                                color: Colors.white,
+                            style: const TextStyle(
+                              color: Colors.white,
                             ),
                           ),
 
@@ -735,20 +836,32 @@ class _ShiftPageState extends State<Shiftpage> {
 
                           Text(
                             '休憩 ${shift.breakTime}分',
-                            style: TextStyle(
-                              color: Colors.grey.shade600,
+                            style: const TextStyle(
+                              color: Colors.white70,
                               fontSize: 13,
                             ),
                           ),
                         ],
                       ),
                     ),
+
+                    // 管理者だけ削除ボタンを表示
+                    if (role == 'ADMIN')
+                      IconButton(
+                        onPressed: isSaving
+                            ? null
+                            : () => confirmDeleteShift(shift),
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: Colors.red,
+                        ),
+                      ),
                   ],
                 ),
               ),
             );
           }),
-      ],
+    ],
     );
   }
 
@@ -767,31 +880,41 @@ class _ShiftPageState extends State<Shiftpage> {
     }
 
     return Scaffold(
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(10),
+      body: SafeArea(
+        child: LayoutBuilder(
+        builder: (context, constraints) {
+            return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 15,
+            ),
+          child: ConstrainedBox(
+                 constraints: BoxConstraints(
+                 minHeight: constraints.maxHeight,
+                 ),
+              child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+  const SizedBox(height: 20,),
+  const Text('シフト表', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold,
+),
+),
+const SizedBox(height: 15),
 
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 60,),
-              const Text(
-                'マイシフト',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
+buildShiftCalendar(),
+
+const SizedBox(height: 25),
+
+buildSelectedDate(),
+
+const SizedBox(height: 30),
+
+],
               ),
-
-              const SizedBox(height: 15),
-
-              buildShiftCalendar(),
-
-              const SizedBox(height: 25),
-
-              buildSelectedDate(),
-            ],
           ),
+            );
+        },
         ),
       ),
     );

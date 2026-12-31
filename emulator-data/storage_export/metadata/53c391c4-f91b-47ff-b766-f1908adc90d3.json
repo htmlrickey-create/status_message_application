@@ -1,0 +1,19 @@
+{
+  "name": "profile_image/oZcG10cq0svSuWlmNRDEfgdbhiOh/profile.jpg",
+  "bucket": "status-message-app-3365c.firebasestorage.app",
+  "metageneration": 1,
+  "generation": 1798743413818,
+  "contentType": "application/octet-stream",
+  "storageClass": "STANDARD",
+  "contentDisposition": "inline",
+  "downloadTokens": [
+    "93870dfd-c563-4358-ae73-d4ec48f1152b"
+  ],
+  "etag": "OPJE/30PM9IbYM3cgRj565clV9A",
+  "customMetadata": {},
+  "timeCreated": "2026-12-31T18:56:53.818Z",
+  "updated": "2026-12-31T18:56:53.818Z",
+  "size": 125261,
+  "md5Hash": "T4FmpRbRub5nHkWX1xbxHw==",
+  "crc32c": "631233965"
+}

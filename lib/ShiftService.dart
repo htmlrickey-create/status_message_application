@@ -308,6 +308,53 @@ class Shiftservice {
     }).toList();
 
   }
+  // 特定メンバーのシフト削除
+  Future<void> deleteMemberShift({
+    required DateTime date,
+    required String uid,
+  }) async {
+    final collection = await _getShiftCollection();
+
+    final dateKey =
+        '${date.year}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+
+    final docId = '${dateKey}_$uid';
+
+    await collection.doc(docId).delete();
+  }
+
+  // 指定した日の仮登録シフトを取得
+  Future<List<Shift>> getDraftShifts({
+    required DateTime date,
+  }) async {
+    final collection = await _getShiftCollection();
+
+    final dateKey =
+        '${date.year}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+
+    final snapshot = await collection
+        .where('dateKey', isEqualTo: dateKey)
+        .where('status', isEqualTo: 'DRAFT')
+        .get();
+
+    return snapshot.docs.map((doc) {
+      final data = doc.data();
+
+      return Shift(
+        uid: data['uid'] as String,
+        username: data['username'] as String? ?? '名前未設定',
+        date: (data['date'] as Timestamp).toDate(),
+        startTime: data['startTime'] as String? ?? '09:00',
+        endTime: data['endTime'] as String? ?? '18:00',
+        breakTime: data['breakTime'] as int? ?? 60,
+        profileImageUrl: data['profileImageUrl'] as String?,
+      );
+    }).toList();
+  }
 
   Future<List<ShiftRequest>> getAllShiftRequests()async{
 
