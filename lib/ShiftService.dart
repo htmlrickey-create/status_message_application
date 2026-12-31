@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:status_message_application/CompanyService.dart';
+import 'package:status_message_application/UserChenge.dart';
 
 class Shiftservice {
   final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
@@ -10,6 +11,8 @@ class Shiftservice {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   final CompanyService _service = CompanyService();
+
+  final Userchenge _userchenge = Userchenge();
 
   Future<String> _getCompanyId()async{
     final companyInfo = await _service.getMyCompanyInfo();
@@ -53,7 +56,6 @@ class Shiftservice {
   }
 
   Future<List<Shift>> getShift({required int year , required int month})async{
-    final companyId = await _getCompanyId();
     final startDate = DateTime(year, month, 1);
     final endDate = DateTime(year, month +1,1);
     final collection = await _getShiftCollection();
@@ -126,6 +128,67 @@ class Shiftservice {
 
 
     return snapshot.data()?['role']as String? ?? 'Member';
+
+  }
+
+  Future<void> saveShiftRequests({
+    required List<DateTime> dates,
+    required String startTime,
+    required String endTime,
+}) async{
+    final user = _firebaseAuth.currentUser;
+    final companyId = await _getCompanyId();
+
+    if(user == null){
+      throw Exception('アカウントが見つかりません');
+    }
+    final uid =user.uid;
+
+    final collection = _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('shift_requests');
+
+    final userSnapshot = await _userchenge.getUserinfo();
+    final name = userSnapshot.data()?['username'] ?? '未設定';
+
+    final batch = _firestore.batch();
+    for(final date in dates) {
+      final dateKey =
+          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+      final docId = '${uid}_$dateKey';
+      final docRef = collection.doc(docId);
+      batch.set(docRef, {
+        'uid': uid,
+        'username': name,
+        'date': Timestamp.fromDate(DateTime(date.year, date.month, date.day)),
+        'dateKey': dateKey,
+        'startTime': startTime,
+        'endTime': endTime,
+        'submittedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> getMyShiftRequests()async{
+    final user = _firebaseAuth.currentUser;
+
+    if(user == null){
+      throw Exception('ユーザーが見つかりません');
+    }
+
+    final companyId = await _getCompanyId();
+
+    final snapshot = await _firestore
+        .collection('companies')
+        .doc(companyId)
+        .collection('shift_requests')
+        .where('uid', isEqualTo: user.uid)
+        .get();
+
+    return snapshot.docs;
 
   }
 
